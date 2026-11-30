@@ -1,5 +1,5 @@
 import { Types } from "mongoose";
-import { RoleUSER, TypeAssenment } from "../enum";
+import { CourseStatus, RoleUSER, TypeAssenment } from "../enum";
 
 export interface IUser {
     readonly id: Types.ObjectId;
@@ -53,6 +53,7 @@ export interface ICourse {
     totalPrice: number;
     discountStartDate?: Date | undefined;
     discountEndDate?: Date | undefined;
+    status: CourseStatus;
     sessions: ISession[];
     // duration: number;
     category: string;

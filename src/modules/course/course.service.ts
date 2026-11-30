@@ -3,20 +3,27 @@ import { CreateCourseDto, editCourseDto as editCourseDto } from "./course.dto";
 import { CourseRepository } from "../../DB/course/course.repository";
 import CourseFactory from "./course.factory";
 import CourseResponse from "./course.reponse";
-import { RoleUSER } from "../../utils/enum";
+import { RoleUSER, CourseStatus } from "../../utils/enum";
 import { asyncHandleError } from "../../error/async.handle";
 import { AppError } from "../../error/app.error";
 import courseValidation from "./course.validation";
 import { CloudinaryService } from "../../utils/cloud/cloudinary";
 import { UploadApiResponse } from "cloudinary";
 import { Types } from "mongoose";
+import { EnrollmentRepository } from "../../DB/enrollment/enrollment.repository";
+import { SessionRepository } from "../../DB/session/session.repository";
+import { VideoRepository } from "../../DB/video/video.repository";
+import { ICourse } from "../../utils/interface";
 
 class CourseService {
     constructor(
         private readonly courseRepository: CourseRepository,
         private readonly courseFactory: CourseFactory,
         private readonly responseCourse: CourseResponse,
-        private readonly cloudinaryService: CloudinaryService = CloudinaryService.getInstance()
+        private readonly cloudinaryService: CloudinaryService = CloudinaryService.getInstance(),
+        private readonly enrollmentRepository: EnrollmentRepository = new EnrollmentRepository(),
+        private readonly sessionRepository: SessionRepository = new SessionRepository(),
+        private readonly videoRepository: VideoRepository = new VideoRepository(),
     ) { }
 
     ///////////teacher user ////////////////////////////////////
@@ -121,6 +128,33 @@ class CourseService {
 
     );
 
+    //change status course (draft -> public only; cannot revert public -> draft)
+    public changeCourseStatus = asyncHandleError(
+        async (req: Request, res: Response) => {
+            const { courseDB, courseID } = await this.CheckRoleUserAndIdOfCourse(req);
+            const { status } = req.body as { status: CourseStatus };
+
+            const currentStatus = courseDB.status || CourseStatus.DRAFT;
+
+            if (currentStatus === CourseStatus.PUBLIC && status === CourseStatus.DRAFT) {
+                throw new AppError("Cannot change course status from public to draft", 400);
+            }
+
+            if (currentStatus === status) {
+                throw new AppError(`Course status is already ${status}`, 400);
+            }
+
+            await this.courseRepository.updateOne({
+                filter: { _id: courseID.data.id },
+                projection: { $set: { status } },
+            });
+
+            return res.status(200).json(
+                this.responseCourse.changeStatusResponse(courseID.data.id, status)
+            );
+        }
+    );
+
     //delete course
     public deleteCourse = asyncHandleError(
         async (req: Request, res: Response) => {
@@ -158,11 +192,18 @@ class CourseService {
     // get all course for one teacher 
     public getCoursesTeacher = asyncHandleError(
         async (req: Request, res: Response) => {
-            //cousre is exist by id and check userid is same or not 
             const courseDB = await this.courseRepository.getAll({ filter: { instructorId: req.params.id } });
-            //response
-            const responseGetCourse = this.responseCourse.getAllCourseResponse(courseDB);
-            return res.status(200).json(responseGetCourse);
+            const enrichedCourses = await this.buildTeacherCoursesSummary(courseDB);
+            return res.status(200).json(this.responseCourse.getMyCoursesResponse(enrichedCourses));
+        });
+
+    // get my courses for authenticated teacher
+    public getMyCourses = asyncHandleError(
+        async (req: Request, res: Response) => {
+            this.checkTeacher(req.user);
+            const courseDB = await this.courseRepository.getAll({ filter: { instructorId: req.user!.id } });
+            const enrichedCourses = await this.buildTeacherCoursesSummary(courseDB);
+            return res.status(200).json(this.responseCourse.getMyCoursesResponse(enrichedCourses));
         });
 
     //get all courses for student and teacher
@@ -177,6 +218,29 @@ class CourseService {
         });
 
     //private
+    private async buildTeacherCoursesSummary(courses: ICourse[]) {
+        return await Promise.all(
+            courses.map(async (course) => {
+                const courseId = (course as any)._id || course.id;
+                const [enrollments, sessions] = await Promise.all([
+                    this.enrollmentRepository.getAll({ filter: { courseId }, projection: { _id: 1 } }),
+                    this.sessionRepository.getAll({ filter: { courseId }, projection: { _id: 1 } }),
+                ]);
+
+                const sessionIds = sessions.map((s: any) => s._id || s.id);
+                const countLesson = sessionIds.length > 0
+                    ? (await this.videoRepository.getAll({ filter: { sessionId: { $in: sessionIds } }, projection: { _id: 1 } })).length
+                    : 0;
+
+                return {
+                    course,
+                    countStudent: enrollments.length,
+                    countLesson,
+                };
+            })
+        );
+    }
+
     private checkTeacher = (user: any) => {
         if (user?.role !== RoleUSER.TEACHER) {
             throw new AppError("forbidden you dont have permission to create course", 403);

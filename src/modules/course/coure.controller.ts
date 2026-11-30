@@ -252,6 +252,89 @@ courseController.get("/get-courses-teacher/:id", CourseService.getCoursesTeacher
 
 /**
  * @openapi
+ * /course/my-courses:
+ *   get:
+ *     servers:
+ *       - url: http://localhost:8000/api/v2
+ *         description: Local server (v2 - port 8000)
+ *       - url: http://localhost:8001/api/v2
+ *         description: Local server (v2 - port 8001)
+ *       - url: https://edulearn-gray.vercel.app/api/v2
+ *         description: Production server (v2)
+ *     summary: Get logged-in teacher's courses summary (with student count and lesson count)
+ *     tags: [Course]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Courses fetched successfully
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Forbidden - Only teachers can access
+ *       500:
+ *         description: Internal server error
+ */
+courseController.get("/my-courses", authMiddleware, CourseService.getMyCourses);
+
+/**
+ * @openapi
+ * /course/change-status/{id}:
+ *   patch:
+ *     servers:
+ *       - url: http://localhost:8000/api/v2
+ *         description: Local server (v2 - port 8000)
+ *       - url: http://localhost:8001/api/v2
+ *         description: Local server (v2 - port 8001)
+ *       - url: https://edulearn-gray.vercel.app/api/v2
+ *         description: Production server (v2)
+ *     summary: Change course status (draft -> public only; cannot revert public to draft)
+ *     tags: [Course]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: The course ID
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - status
+ *             properties:
+ *               status:
+ *                 type: string
+ *                 enum: [draft, public]
+ *                 example: "public"
+ *     responses:
+ *       200:
+ *         description: Course status updated successfully
+ *       400:
+ *         description: Bad request / Cannot change status from public to draft
+ *       401:
+ *         description: Unauthorized
+ *       403:
+ *         description: Forbidden - Only the course owner teacher can change status
+ *       404:
+ *         description: Course not found
+ *       500:
+ *         description: Internal server error
+ */
+courseController.patch(
+    "/change-status/:id",
+    authMiddleware,
+    isValidationBody(CourseValidation.changeCourseStatus),
+    CourseService.changeCourseStatus
+);
+
+/**
+ * @openapi
  * /course/delete-course/{id}:
  *   delete:
  *     servers:

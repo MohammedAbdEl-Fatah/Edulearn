@@ -1,6 +1,7 @@
 import { Types } from "mongoose";
 import { ICourse, ICourseThumbnail } from "../../utils/interface";
 import { CreateCourseDto, editCourseDto } from "./course.dto";
+import { CourseStatus } from "../../utils/enum";
 
 export const calculateTotalPrice = (
     price: number,
@@ -47,6 +48,7 @@ class CourseFactory {
             totalPrice: totalPrice,
             discountStartDate: discountStartDate,
             discountEndDate: discountEndDate,
+            status: CourseStatus.DRAFT,
             category: course.category,
             instructorId: instructorId,
             thumbnail: thumbnail,
@@ -85,6 +87,7 @@ class CourseFactory {
             totalPrice: totalPrice,
             discountStartDate: discountStartDate,
             discountEndDate: discountEndDate,
+            status: oldCourse.status || CourseStatus.DRAFT,
             createdAt: oldCourse.createdAt,
             updatedAt: new Date()
         };

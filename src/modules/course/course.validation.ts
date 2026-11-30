@@ -1,5 +1,5 @@
 import z from "zod";
-import { CategoryType } from "../../utils/enum";
+import { CategoryType, CourseStatus } from "../../utils/enum";
 import mongoose from "mongoose";
 
 const optionalDate = z.preprocess(
@@ -60,6 +60,10 @@ class CourseValidation {
     }, {
         message: "discountEndDate must be after discountStartDate",
         path: ["discountEndDate"],
+    });
+
+    changeCourseStatus = z.strictObject({
+        status: z.enum(CourseStatus, { error: "Invalid status. Must be draft or public." }),
     });
 }
 

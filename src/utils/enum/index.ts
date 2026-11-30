@@ -24,3 +24,7 @@ export enum TypeAssenment {
     ANSWERASSIGNMENT = "answerAssignment",
     CORRECTED = "corrected"
 }
+export enum CourseStatus {
+    DRAFT = "draft",
+    PUBLIC = "public",
+}
